@@ -88,7 +88,11 @@ Capabilities include HTTP and Playwright extraction, search-provider fallbacks, 
    - Providers may still rate-limit, challenge, return no results, or be unreachable.
 4. **Challenge detection**:
    - Some challenge pages are detected and reported for browser escalation; the tool does not solve Turnstile or guarantee challenge bypass.
-5. **Schema and metadata extraction (`extract_schema`)**:
+5. **Challenge-page data fallback**:
+   - If HTTP and connected-browser extraction both return a CAPTCHA/Cloudflare challenge, do not keep retrying the same page or click the challenge. Check whether the site offers an official public API, export, feed, or structured JSON endpoint for the same data.
+   - Translate the user's filters into that endpoint's documented query parameters, then scrape the response with `scrape_flexible` (or fetch it through Spectra's `browser_extract_url` when the connected-browser path is required). Keep the original filters and pagination bounded; report the endpoint, applied filters, record count, and any truncation.
+   - Example: iNaturalist's public observations API can filter `taxon_name`, `quality_grade`, `has[]=photos`, `place_id`, and `per_page`. A filtered Bombus observation query returned data although the HTML page showed a security challenge. This is a site-specific API fallback, not a general Cloudflare bypass; only use documented/public endpoints and do not claim the challenged page itself was extracted.
+6. **Schema and metadata extraction (`extract_schema`)**:
    - `extract_schema` takes a dictionary map `{"business_name": "h2.title", "phone": "a[href^='tel:']"}`.
    - Supports directory scraping (JustDial, Indiamart, Maps) and automatically inspects `<script type="application/ld+json">` and OpenGraph meta tags when targeted CSS selectors are missing or randomized.
 
