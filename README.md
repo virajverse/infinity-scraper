@@ -156,7 +156,7 @@ Routing defaults can be overridden with `SPECTRA_BASE_URL`, `ORCHESTRATION_MIN_C
 1. Ensure the bridge is running (`python openapi_bridge.py`).
 2. In Open WebUI, navigate to **Workspace -> Tools -> Add Tool**.
 3. Import from URL: `http://127.0.0.1:8000/openapi.json` or use `infinity_scraper_suite`.
-4. All **25 tools** are instantly accessible to your agents!
+4. All **34 tools** are available to your agents!
 
 ### 2. Antigravity AI / Claude Desktop (Native Stdio)
 Add to your `mcp_config.json`:
@@ -191,7 +191,7 @@ Add to your `mcp_config.json`:
 ### 2. Real-Time Web Search, Research & Archive OSINT (4 Tools)
 | Tool | Description |
 | :--- | :--- |
-| **`search_web`** | 3-tier resilient real-time web search (DDGS API ➡️ DDG HTML Lite ➡️ Bing HTML Fallback) without API keys or 429 rate limits. |
+| **`search_web`** | Tries multiple search providers (DDGS, DuckDuckGo HTML, and Bing); providers can still rate-limit or return no results. |
 | **`search_and_scrape`** | End-to-end autonomous web research pipeline: executes queries and scrapes top results into a synthesized research report. |
 | **`osint_search`** | Advanced boolean dorking engine supporting `site:`, `filetype:`, `in_title:`, and negative keyword exclusions. |
 | **`osint_wayback_time_machine`** | Queries historical archive snapshots, CDX timestamps, and past versions of deleted or updated web pages. |
@@ -200,7 +200,7 @@ Add to your `mcp_config.json`:
 | Tool | Description |
 | :--- | :--- |
 | **`extract_pdf`** | Streams remote online PDF files page-by-page via TLS into clean Markdown text without local disk bloat. |
-| **`get_youtube_transcript`** | Zero-GPU, sub-300ms transcript extraction with timestamps (`[MM:SS]`) from YouTube videos, shorts, and live streams. |
+| **`get_youtube_transcript`** | Retrieves available YouTube transcript/caption text with optional timestamps (`[MM:SS]`); availability depends on the video and YouTube access. |
 | **`extract_image_exif`** | Extracts camera hardware specifications, timestamps, and GPS coordinates with direct Google Maps navigation links. |
 | **`optimize_rag_chunks`** | Semantic text and Markdown chunker with token boundary optimization for LLM RAG pipelines and vector stores. |
 
@@ -248,7 +248,7 @@ InfinityScrape provides a built-in CLI (`infinity-scraper-cli` or `python -m inf
 ```bash
 # 1. Scrape a webpage into clean Markdown (Fast TLS or Playwright with --browser)
 infinity-scraper-cli scrape "https://news.ycombinator.com"
-infinity-scraper-cli scrape "https://example.com/spa" --browser --scroll 2
+infinity-scraper-cli scrape "https://react.dev/learn" --browser --scroll 2
 
 # 2. Live Web Search & Instant Scraping
 infinity-scraper-cli search "Generative Engine Optimization 2026" --max 5
@@ -260,7 +260,7 @@ infinity-scraper-cli crawl "https://modelcontextprotocol.io" --pages 5 --depth 2
 # 4. Stream & Extract Remote PDF Document
 infinity-scraper-cli pdf "https://arxiv.org/pdf/1706.03762.pdf" --pages 10
 
-# Note: All 25 tools (YouTube transcripts, OSINT, GEOINT, Wayback) are directly accessible via:
+# Note: All 34 tools (YouTube transcripts, OSINT, GEOINT, Wayback, flexible extraction, and document tools) are directly accessible via:
 # - MCP Stdio: `python -m infinity_scraper.server`
 # - OpenAPI Bridge (Port 8000): `http://127.0.0.1:8000/docs`
 ```
@@ -270,8 +270,11 @@ infinity-scraper-cli pdf "https://arxiv.org/pdf/1706.03762.pdf" --pages 10
 ## 🧪 Running Automated Tests
 
 ```bash
-# Run unit and integration tests
+# Run the offline test suite. Network/browser integration checks are skipped by default.
 pytest tests/ -v
+
+# Opt in to tests that make public network requests and launch Playwright.
+$env:RUN_INFINITY_LIVE_TESTS = "1"; pytest tests/test_scraper.py -v
 ```
 
 ---

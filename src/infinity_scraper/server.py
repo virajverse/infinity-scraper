@@ -1,6 +1,6 @@
 """
 InfinityScrape FastMCP Server.
-Registers and exposes all 16 web scraping, dynamic rendering, YouTube transcription, and OSINT tools.
+Registers 34 web scraping, dynamic rendering, document extraction, YouTube, and OSINT tools.
 Author: VirajVerse (https://github.com/virajverse)
 """
 

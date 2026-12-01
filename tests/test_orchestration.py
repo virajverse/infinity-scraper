@@ -31,6 +31,36 @@ def test_escalation_classifies_http_and_thin_content():
 
 
 @pytest.mark.asyncio
+async def test_mcp_tool_registry_has_all_34_tools():
+    from infinity_scraper.server import mcp
+
+    tools = await mcp.list_tools()
+    names = {tool.name for tool in tools}
+    assert len(names) == 34
+    assert {"scrape_flexible", "scrape_url", "extract_pdf", "extract_docx_document", "extract_xlsx_spreadsheet"} <= names
+
+
+@pytest.mark.asyncio
+async def test_flexible_mcp_wrapper_normalizes_url_and_returns_contract(monkeypatch):
+    from infinity_scraper import server
+
+    async def fake_orchestrator(task):
+        assert str(task.url) == "https://example.test/"
+        return UnifiedExtractionResult(
+            url=str(task.url),
+            content="fetched by fake engine",
+            engine_used=EngineName.INFINITY_HTTP,
+        )
+
+    monkeypatch.setattr(server, "run_flexible_scrape", fake_orchestrator)
+
+    result = await server.scrape_flexible(url="example.test", use_cache=False)
+
+    assert result["content"] == "fetched by fake engine"
+    assert result["engine_used"] == EngineName.INFINITY_HTTP.value
+
+
+@pytest.mark.asyncio
 async def test_thin_html_falls_through_to_spectra(monkeypatch):
     calls = []
 

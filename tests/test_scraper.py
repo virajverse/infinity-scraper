@@ -24,6 +24,11 @@ from infinity_scraper.osint.wayback import fetch_wayback_snapshots
 
 import pytest
 
+RUN_LIVE_TESTS = os.getenv("RUN_INFINITY_LIVE_TESTS") == "1"
+LIVE_TEST_SKIP_REASON = "Set RUN_INFINITY_LIVE_TESTS=1 to run network/browser integration tests."
+
+
+@pytest.mark.skipif(not RUN_LIVE_TESTS, reason=LIVE_TEST_SKIP_REASON)
 @pytest.mark.asyncio
 async def test_fast_scrape_httpbin():
     res = await fetch_url_fast("https://httpbin.org/html")
@@ -32,14 +37,16 @@ async def test_fast_scrape_httpbin():
     print("[PASS] Fast scrape test passed!")
 
 
+@pytest.mark.skipif(not RUN_LIVE_TESTS, reason=LIVE_TEST_SKIP_REASON)
 @pytest.mark.asyncio
 async def test_browser_scrape_example():
-    res = await fetch_url_browser("https://example.com", wait_seconds=0.5)
+    res = await fetch_url_browser("https://www.python.org/", wait_seconds=0.5)
     assert res.status_code == 200
-    assert "Example Domain" in res.title
+    assert "Python" in res.title
     print("[PASS] Browser scrape test passed!")
 
 
+@pytest.mark.skipif(not RUN_LIVE_TESTS, reason=LIVE_TEST_SKIP_REASON)
 def test_duckduckgo_search():
     results = search_web_ddg("Python programming language", max_results=3)
     assert len(results) > 0
@@ -69,14 +76,16 @@ def test_html_table_and_markdown_extractor():
     print("[PASS] Extractor and table conversion test passed!")
 
 
+@pytest.mark.skipif(not RUN_LIVE_TESTS, reason=LIVE_TEST_SKIP_REASON)
 @pytest.mark.asyncio
 async def test_deep_crawler():
-    res = await crawl_site("https://example.com", max_pages=2, max_depth=1)
+    res = await crawl_site("https://docs.python.org/3/", max_pages=2, max_depth=1)
     assert res["total_crawled"] >= 1
-    assert "Example Domain" in res["aggregated_markdown"]
+    assert "Python" in res["aggregated_markdown"]
     print(f"[PASS] Deep crawler test passed with {res['total_crawled']} pages!")
 
 
+@pytest.mark.skipif(not RUN_LIVE_TESTS, reason=LIVE_TEST_SKIP_REASON)
 @pytest.mark.asyncio
 async def test_youtube_transcription():
     res = await fetch_youtube_transcript("https://www.youtube.com/watch?v=dQw4w9WgXcQ")
@@ -85,6 +94,7 @@ async def test_youtube_transcription():
     print(f"[PASS] YouTube zero-GPU transcript test passed with {res['total_segments']} segments!")
 
 
+@pytest.mark.skipif(not RUN_LIVE_TESTS, reason=LIVE_TEST_SKIP_REASON)
 @pytest.mark.asyncio
 async def test_osint_tools():
     ssl_info = get_ssl_cert_info("github.com")
@@ -98,6 +108,7 @@ async def test_osint_tools():
     print(f"[PASS] OSINT tools passed (SSL valid, IP intel ok, User presence ok)!")
 
 
+@pytest.mark.skipif(not RUN_LIVE_TESTS, reason=LIVE_TEST_SKIP_REASON)
 @pytest.mark.asyncio
 async def test_next_gen_tools():
     # 1. RAG Chunker
@@ -107,7 +118,7 @@ async def test_next_gen_tools():
     print(f"[PASS] RAG Chunker generated {chunks['total_chunks']} semantic chunks!")
 
     # 2. Wayback Machine
-    snaps = await fetch_wayback_snapshots("https://example.com", limit=2)
+    snaps = await fetch_wayback_snapshots("https://www.python.org/", limit=2)
     assert len(snaps) >= 1
     print(f"[PASS] Wayback Machine found {len(snaps)} historical snapshots!")
 
@@ -119,12 +130,14 @@ async def test_next_gen_tools():
 
 
 if __name__ == "__main__":
-    asyncio.run(test_fast_scrape_httpbin())
-    asyncio.run(test_browser_scrape_example())
-    test_duckduckgo_search()
     test_html_table_and_markdown_extractor()
-    asyncio.run(test_deep_crawler())
-    asyncio.run(test_youtube_transcription())
-    asyncio.run(test_osint_tools())
-    asyncio.run(test_next_gen_tools())
-    print("\n[ALL 23-TOOL UNIT & INTEGRATION TESTS PASSED!]")
+    if RUN_LIVE_TESTS:
+        asyncio.run(test_fast_scrape_httpbin())
+        asyncio.run(test_browser_scrape_example())
+        test_duckduckgo_search()
+        asyncio.run(test_deep_crawler())
+        asyncio.run(test_youtube_transcription())
+        asyncio.run(test_osint_tools())
+        asyncio.run(test_next_gen_tools())
+    else:
+        print("Live integration tests skipped. Set RUN_INFINITY_LIVE_TESTS=1 to opt in.")

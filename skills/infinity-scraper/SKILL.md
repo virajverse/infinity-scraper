@@ -2,17 +2,17 @@
 name: infinity-scraper
 description: >-
   World-Class Autonomous AI Playbook & Cognitive Reasoning Framework for InfinityScrape MCP Suite.
-  Enables any AI Agent to scrape web content with high-speed Singleton BrowserPool (~1.8s), render dynamic SPAs with Playwright,
-  bypass Cloudflare Turnstile, execute 3-tier multi-engine search failovers (Anti-429), crawl documentation trees,
+  Enables agents to scrape web content with HTTP and Playwright engines, render some dynamic SPAs,
+  detect some bot challenges, try multiple search providers, crawl documentation trees,
   transcribe YouTube videos (Zero-GPU), extract PDF text, parse Reddit discussions & RSS feeds, extract image EXIF GPS geotags,
   time-travel via Wayback Machine, enumerate subdomains, fingerprint tech stacks, and execute multi-signal OSINT & GEOINT location intelligence.
 ---
 
-# ⚡ InfinityScrape MCP: Master Autonomous AI Agent Playbook (33 Tools)
+# InfinityScrape MCP: Operational Guide (34 Tools)
 
 This skill empowers any AI model (**Claude 3.7, GPT-4o, DeepSeek-R1/V3, Llama 3.3, Qwen, Antigravity IDE, Open WebUI**) with **god-tier data extraction, web intelligence, and multi-signal OSINT & GEOINT reconnaissance superpowers** on **Port 8000** (`http://127.0.0.1:8000/openapi.json` / `https://mcp1.taliyotechnologies.com`).
 
-Every capability is engineered for **high performance (Singleton BrowserPool ~1.8s), 3-tier search failover resilience, zero-hallucination parameter assembly, multi-tool chaining, and dynamic self-healing**.
+Capabilities include HTTP and Playwright extraction, search-provider fallbacks, document parsing, and OSINT lookups. Availability, page access, and extraction quality depend on the target and upstream services.
 
 ---
 
@@ -29,26 +29,27 @@ Every capability is engineered for **high performance (Singleton BrowserPool ~1.
       │                  │                   │                   │                  │
 `scrape_url(url)`  `search_and_scrape`  `get_youtube_transcript` `osint_domain_recon` `extract_reddit_thread`
       │                  │                   │                   │                  │
-(If empty SPA ➔)   (3-Tier Failover:   (Zero GPU, <300ms   `osint_tech_stack`  `extract_rss_feed`
+(If thin/challenged ➔) (Provider fallback) (Caption-based transcript) `osint_tech_stack` `extract_rss_feed`
 `scrape_dynamic`   DDG + HTML + Bing)  captions)           `osint_subdomains`
 ```
 
 ---
 
-## 🧭 Dynamic Intent-to-Tool Matrix (All 33 Tools)
+## Intent-to-Tool Matrix (34 Tools)
 
 | Intent / Trigger in User Request | Primary Tool | Parameter Strategy |
 | :--- | :--- | :--- |
 | **Specific Webpage / Clean Markdown** | `scrape_url` | `url`, `engine='auto'`, `strip_ads=True`, `max_chars=50000`. |
+| **Flexible multi-engine extraction** | `scrape_flexible` | `url`, optional `preferred_engine`; may fall back to attached Spectra only when configured and connected. |
 | **Live Internet Search / Anti-429** | `search_web` | `query`, `max_results=5`, `search_type='text'` (Auto 3-tier failover). |
 | **Live Autonomous Web Research Report** | `search_and_scrape` | `query`, `max_results=4`, `use_browser=False`. |
-| **Dynamic SPA / React / Cloudflare** | `scrape_dynamic` | `url`, `scroll_depth=2`, `wait_seconds=2.0` (Turnstile auto-bypass). |
+| **Dynamic SPA / React / challenge pages** | `scrape_dynamic` | `url`, `scroll_depth=2`, `wait_seconds=2.0`; browser rendering may help, but challenges can still block extraction. |
 | **Zero-Selector / Semantic Schema** | `extract_schema` | `url`, `schema={"title": "h1", "price": "price"}` (Auto JSON-LD & meta). |
 | **Documentation Tree / Site Crawler** | `deep_crawl` | `start_url`, `path_prefix="/docs/"`, `max_depth=2`, `max_pages=5`. |
 | **Structured Tables & JSON-LD Metadata** | `extract_structured` | `url`, `extract_tables=True`, `extract_metadata=True`. |
 | **Batch Multi-URL Scraping** | `scrape_batch` | `urls=[...]`, `concurrency=4`, `use_browser=False`. |
 | **Online PDF Document Parsing** | `extract_pdf` | `url`, `max_pages=20` (Streams bytes via TLS). |
-| **YouTube Video / Podcast Transcription** | `get_youtube_transcript` | `url`, `with_timestamps=True` (<300ms, Zero GPU). |
+| **YouTube Video / Podcast Transcription** | `get_youtube_transcript` | `url`, `with_timestamps=True`; depends on available captions and YouTube access. |
 | **Person / Entity Public Recon Dossier** | `osint_deep_public_recon` | `name`, `location`, `organization`, `role_or_keywords`, `exclude_terms`. |
 | **Address / Landmark / Street Geocoding** | `osint_geoint_lookup` | `location_query="Karol Bagh, New Delhi"`, `limit=3`. |
 | **Location Entity Hierarchy Dorking** | `osint_location_entity_search` | `entity_name`, `city`, `street_or_landmark`, `postal_code`, `exclude_terms`. |
@@ -76,23 +77,18 @@ Every capability is engineered for **high performance (Singleton BrowserPool ~1.
 
 ---
 
-## 🚀 Engine Performance & Military-Grade Anti-Bot Architecture
+## Engines and practical limits
 
-1. **Singleton `BrowserPool` (~1.8s SPA Renders)**:
-   - Uses a persistent Playwright Chromium process with ephemeral context isolation.
-   - Eliminates process cold-start latency and prevents memory leaks.
-2. **Military-Grade Anti-Bot Evasions (100% Undetectable)**:
-   - `navigator.webdriver`: Cleanly deleted from prototype and returns `undefined`.
-   - `WebGL Vendor & Renderer`: Spoofed to authentic `Google Inc. (NVIDIA)` & `NVIDIA GeForce RTX 3080`.
-   - `Hardware & Memory`: Spoofed to 8 CPU cores & 8GB device memory.
-   - `Plugins & MimeTypes`: Spoofed to native Chrome PDF Viewer & NaCl plugins.
-   - `TLS Handshake`: Emulates Chrome 124+ JA3/JA4 fingerprints with full HTTP/2 via `primp`.
+1. **Playwright browser reuse**:
+   - The browser engine reuses a managed browser process where available. Startup time and page rendering vary by machine and target.
+2. **Browser and HTTP request fingerprints**:
+   - The browser engine applies some navigator and user-agent adjustments; the HTTP engine uses `primp` impersonation where installed. These do not make requests undetectable and cannot guarantee access.
 3. **3-Tier Multi-Engine Search Failover**:
    - `DuckDuckGo API` ➡️ `DuckDuckGo HTML Lite` ➡️ `Bing HTML Fallback`.
-   - Never fails on rate-limits, Captchas, or DNS anomalies.
-4. **Cloudflare Turnstile & Interstitial Auto-Solver**:
-   - Automatically detects challenge iframes and dispatches simulated user coordinates to bypass interstitials.
-5. **Zero-Selector Semantic Schema Fallback (`extract_schema`)**:
+   - Providers may still rate-limit, challenge, return no results, or be unreachable.
+4. **Challenge detection**:
+   - Some challenge pages are detected and reported for browser escalation; the tool does not solve Turnstile or guarantee challenge bypass.
+5. **Schema and metadata extraction (`extract_schema`)**:
    - `extract_schema` takes a dictionary map `{"business_name": "h2.title", "phone": "a[href^='tel:']"}`.
    - Supports directory scraping (JustDial, Indiamart, Maps) and automatically inspects `<script type="application/ld+json">` and OpenGraph meta tags when targeted CSS selectors are missing or randomized.
 
@@ -137,7 +133,7 @@ Every capability is engineered for **high performance (Singleton BrowserPool ~1.
 
 ## 🧬 Dynamic Cognitive Reasoning & Combinatorial Pattern Engine
 
-> **Agent Directive**: Do **NOT** restrict yourself to fixed, static recipes. The 25 tools of InfinityScrape form an orthogonal capability space. From **4 Fundamental Primitive Archetypes**, you can dynamically compose **hundreds of specialized, emergent workflow patterns** for any custom research or extraction challenge.
+> **Agent guidance**: Choose from the 34 registered tools based on the requested data and compose a workflow where each step can provide useful input to the next. Results depend on target availability and source coverage.
 
 ```
                     ┌───────────────────────────────────────────────┐
