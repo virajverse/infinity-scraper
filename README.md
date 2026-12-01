@@ -1,4 +1,4 @@
-# 🌐 InfinityScrape MCP: World-Class Web Scraping, Dynamic SPA Rendering & 33-Tool OSINT Intelligence Suite
+# 🌐 InfinityScrape MCP: Web Scraping, Dynamic SPA Rendering & 34-Tool OSINT Intelligence Suite
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/)
@@ -7,7 +7,7 @@
 [![Zero-Cloud-API](https://img.shields.io/badge/Zero--Cloud--API-100%25%20Free%20%26%20Local-blue.svg)]()
 [![Zero-GPU](https://img.shields.io/badge/Zero--GPU-Ultra--Lightweight-orange.svg)]()
 
-**InfinityScrape MCP** is a standalone, production-grade Model Context Protocol (MCP) server engineered to provide AI models (**Open WebUI, Claude 3.7, DeepSeek-R1/V3, Antigravity AI, Cursor, LM Studio**) with **unlimited, high-speed, anti-bot resilient web scraping, dynamic SPA rendering, zero-selector contact/pricing/FAQ extraction, remote Word/Excel document streaming, XML sitemap crawling, DuckDuckGo search, Wayback Machine time-travel, instant YouTube transcription, and precision OSINT / GEOINT location intelligence**.
+**InfinityScrape MCP** is a Model Context Protocol (MCP) server for AI clients (**Open WebUI, Claude, Cursor, LM Studio**) that combines best-effort HTTP and Playwright scraping, dynamic SPA rendering, contact/pricing/FAQ extraction, remote Word/Excel/PDF parsing, sitemap crawling, web search, Wayback queries, YouTube transcripts, and public OSINT/GEOINT lookups. Site access, response size, and extraction completeness depend on the target website and its controls.
 
 ---
 
@@ -18,7 +18,7 @@
 - [🏗️ Architectural Overview](#️-architectural-overview)
 - [🚀 Quick Start & 1-Click Installation](#-quick-start--1-click-installation)
 - [🔌 AI Client Integration (Open WebUI, Claude, Cursor)](#-ai-client-integration)
-- [🛠️ Complete 33-Tool Reference Catalog](#️-complete-33-tool-reference-catalog)
+- [🛠️ Complete 34-Tool Reference Catalog](#️-complete-34-tool-reference-catalog)
   - [1. Anti-Bot Web Scraping, Dynamic SPAs & Crawlers (6 Tools)](#1-anti-bot-web-scraping-dynamic-spas--crawlers-6-tools)
   - [2. Real-Time Web Search, Research & Archive OSINT (4 Tools)](#2-real-time-web-search-research--archive-osint-4-tools)
   - [3. Media, Document & RAG Extraction (4 Tools)](#3-media-document--rag-extraction-4-tools)
@@ -34,22 +34,21 @@
 
 ## 🌟 Why InfinityScrape MCP?
 
-Standard web scrapers often fail on modern websites due to Cloudflare challenges, heavy client-side JavaScript rendering, intrusive cookie consent modals, and rate limits. InfinityScrape solves these problems out-of-the-box:
+Standard HTTP scrapers can fail on JavaScript-rendered pages, consent dialogs, anti-bot challenges, and rate limits. InfinityScrape includes fallbacks for some of these cases, but it does not guarantee access to protected pages or bypass CAPTCHAs:
 
 1. **Dual-Engine Scraping Architecture:**
-   - **Fast TLS Engine (`primp` + `httpx`):** Mimics real Chrome/Safari browser TLS/JA3 fingerprints and HTTP/2 headers to bypass Cloudflare and Akamai challenges in `<100ms`.
+   - **Fast HTTP Engine (`primp` + `httpx`):** Uses browser-like request profiles and retries selected HTTP failures. This may help on some sites; it does not guarantee a Cloudflare or Akamai pass.
    - **Dynamic Headless Browser (`Playwright Chromium`):** Renders complex SPAs (React, Vue, Next.js, Angular), performs infinite scrolling, clicks elements, and executes custom JavaScript.
 2. **Singleton `BrowserPool` (~1.8s SPA Renders):**
    - Persistent Chromium process with ephemeral context isolation that completely eliminates cold-start latency and avoids memory leaks.
-3. **Military-Grade Anti-Bot Evasions (100% Undetectable):**
-   - Cleanly deletes `navigator.webdriver` from prototype (`get: () => undefined`).
-   - Authentic WebGL Vendor & Renderer spoofing (`Google Inc. (NVIDIA)` & `NVIDIA GeForce RTX 3080`).
+3. **Best-Effort Browser Fingerprint Adjustments:**
+   - Adjusts `navigator.webdriver`, selected navigator properties, and WebGL vendor/renderer values in page JavaScript.
    - Hardware concurrency (8 cores), device memory (8GB), and authentic `window.chrome` runtime emulation.
    - Realistic Chrome PDF Viewer plugins and NaCl mimeTypes.
-4. **3-Tier Multi-Engine Search Failover (Anti-429 Resilience):**
-   - Cascades automatically from `DuckDuckGo API` ➡️ `DuckDuckGo HTML Lite` ➡️ `Bing HTML Fallback`. Zero API keys, zero 429 rate-limits.
-5. **Cloudflare Turnstile & Interstitial Auto-Solver:**
-   - Detects Turnstile challenge iframes and executes automated coordinate jitter to bypass interstitials.
+4. **Multi-Source Search Fallback:**
+   - Tries the configured DuckDuckGo and Bing search paths. Providers may rate-limit, change markup, or become unavailable.
+5. **Challenge Detection:**
+   - Detects some challenge pages and attempts a click on visible Turnstile frames. This is not a CAPTCHA solver and many challenges will still require a human or return blocked content.
 6. **Network-Level Ad & Tracker Elimination:**
    - Intercepts and aborts network calls to 35+ ad networks and tracking scripts (`doubleclick`, `criteo`, `outbrain`, `google-analytics`) before they download, cutting page load time by **~300%** and memory usage by **70%**.
    - Automatically detects and decomposes OneTrust, Cookiebot, and sticky overlay popups.
@@ -72,8 +71,8 @@ Standard web scrapers often fail on modern websites due to Cloudflare challenges
 
 | Feature / Capability | Standard MCP Scrapers | Cloud Scraping APIs | **InfinityScrape MCP** |
 | :--- | :---: | :---: | :---: |
-| **Cost & API Keys** | Free (Basic) | Paid ($20 - $200/mo) | **100% Free / Zero API Keys** |
-| **Cloudflare / Akamai TLS Bypass** | ❌ Fails / 403 | ✅ Yes | **✅ Built-in (`primp` JA3)** |
+| **Cost & API Keys** | Free (Basic) | Paid ($20 - $200/mo) | **No paid API key required for core tools; public providers can rate-limit** |
+| **Cloudflare / Akamai** | ❌ Often blocked | ✅ Varies | **Best-effort request and browser fallback; no pass guarantee** |
 | **Dynamic SPAs & Infinite Scroll** | ❌ Limited | ✅ Yes | **✅ Built-in (`playwright`)** |
 | **Real-Time Web Search & Dorking** | ❌ No | ⚠️ Extra Cost | **✅ Built-in (DuckDuckGo & Dorks)** |
 | **Wayback Historical Snapshots** | ❌ No | ❌ No | **✅ Built-in (Archive API)** |
@@ -135,9 +134,17 @@ playwright install chromium
 ```
 
 ### 2. Launch FastAPI Bridge (Port 8000)
+Install bridge dependencies from `requirements.txt` (including FastAPI and Uvicorn), then start the OpenAPI bridge from the repository root:
 ```bash
 python openapi_bridge.py
 ```
+
+### Shared extraction contract
+`infinity_scraper.contracts` defines the task, attempt, failure, and normalized result models used to coordinate Infinity with browser-based extractors. Normalize a legacy scraper result with `UnifiedExtractionResult.from_infinity_result(result)`. Legacy results do not identify which internal engine performed the scrape, so `engine_used` remains unset rather than being inferred.
+
+For one-call engine fallback, use the `scrape_flexible` MCP tool. HTML pages try Infinity HTTP first; if its result is incomplete, an already connected Spectra Chrome session is tried before Playwright. Playwright starts only when Spectra is disconnected, and an incomplete Playwright result can fall back to Spectra. A login wall or access/challenge response also triggers fallback. PDF, DOCX, and XLSX URLs route directly to Infinity's matching document extractor. Optional `preferred_engine` values are `infinity_http`, `infinity_browser`, `infinity_document`, and `spectra_chrome`; set `include_network=true` to attach same-origin requests captured during the Spectra navigation. Complete non-Spectra text results cache for 30 minutes by default; Spectra and network-capture results are not cached. A connected Spectra session takes precedence over launching Playwright. Spectra uses `http://127.0.0.1:8002` by default and navigates its connected tab to the requested URL; set `spectra_base_url` when the local bridge uses a different address.
+
+Routing defaults can be overridden with `SPECTRA_BASE_URL`, `ORCHESTRATION_MIN_CONTENT_CHARS`, `ORCHESTRATION_BROWSER_WAIT_SECONDS`, `ORCHESTRATION_MAX_DOCUMENT_ROWS`, and `ORCHESTRATION_CONNECT_TIMEOUT_SECONDS`.
 * Interactive Swagger Docs: **`http://127.0.0.1:8000/docs`**
 * OpenAPI 3.1.0 Schema: **`http://127.0.0.1:8000/openapi.json`**
 
@@ -169,13 +176,13 @@ Add to your `mcp_config.json`:
 
 ---
 
-## 🛠️ Complete 33-Tool Reference Catalog
+## 🛠️ Complete 34-Tool Reference Catalog
 
 ### 1. Anti-Bot Web Scraping, Dynamic SPAs & Crawlers (6 Tools)
 | Tool | Description |
 | :--- | :--- |
 | **`scrape_url`** | Production-grade scraping into clean, ad-free Markdown with auto-engine switching (Fast TLS -> Playwright Chromium fallback). Automatically surfaces anti-bot challenge advisories for agent escalation. |
-| **`scrape_dynamic`** | Dynamic SPA rendering via Singleton Playwright BrowserPool (~1.8s) with Cloudflare Turnstile auto-bypass and infinite scroll. |
+| **`scrape_dynamic`** | Dynamic SPA rendering via the shared Playwright browser pool, optional scrolling and selectors, and best-effort challenge detection. |
 | **`extract_schema`** | Zero-selector semantic extraction mapping custom JSON schemas with auto JSON-LD & OpenGraph meta fallback. |
 | **`deep_crawl`** | Asynchronous recursive BFS documentation crawler with depth limits, domain locking, and path prefix filters. |
 | **`extract_structured`** | Extracts HTML tables into structured Markdown/JSON datasets and aggregates rich page metadata. |

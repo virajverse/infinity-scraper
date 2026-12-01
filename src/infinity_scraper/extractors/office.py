@@ -96,12 +96,12 @@ def extract_docx_from_bytes(file_bytes: bytes, file_name: str = "document.docx")
     }
 
 
-async def extract_docx_from_url(url: str) -> Dict[str, Any]:
+async def extract_docx_from_url(url: str, timeout: float = 30.0) -> Dict[str, Any]:
     """
     Streams a remote online .docx file via TLS and extracts it into clean Markdown.
     """
     try:
-        async with httpx.AsyncClient(timeout=30.0, follow_redirects=True) as client:
+        async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
             resp = await client.get(url)
             if resp.status_code != 200:
                 return {
@@ -228,12 +228,12 @@ def extract_xlsx_from_bytes(file_bytes: bytes, file_name: str = "spreadsheet.xls
     }
 
 
-async def extract_xlsx_from_url(url: str, max_rows: int = 100) -> Dict[str, Any]:
+async def extract_xlsx_from_url(url: str, max_rows: int = 100, timeout: float = 30.0) -> Dict[str, Any]:
     """
     Streams a remote online .xlsx spreadsheet via TLS and extracts it into clean Markdown tables.
     """
     try:
-        async with httpx.AsyncClient(timeout=30.0, follow_redirects=True) as client:
+        async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
             resp = await client.get(url)
             if resp.status_code != 200:
                 return {

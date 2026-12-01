@@ -10,13 +10,13 @@ import io
 import json
 import os
 import sys
+import zipfile
 
 # Ensure src directory is in sys.path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "src")))
 import infinity_scraper
 
 import docx
-import xlsxwriter
 
 try:
     import pytest
@@ -335,21 +335,35 @@ def test_word_docx_in_memory_extraction():
 def test_excel_xlsx_in_memory_extraction():
     """Generates a real .xlsx binary in memory, extracts sheets, and verifies structured JSON."""
     buf = io.BytesIO()
-    workbook = xlsxwriter.Workbook(buf)
+    shared_values = [
+        "Department", "Budget_USD", "Actual_USD", "Variance",
+        "AI Infrastructure", "150000", "142000", "-8000",
+        "Browser Pools", "80000", "79500", "-500",
+        "Company", "Contact_Name", "Deal_Size", "Alpha Tech",
+        "Sarah Connor", "Enterprise", "Beta Corp", "John Doe", "Growth",
+    ]
+    shared_xml = "".join(f"<si><t>{value}</t></si>" for value in shared_values)
+    workbook_xml = (
+        '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+        '<sheets><sheet name="Q3_Financials" sheetId="1" r:id="rId1" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"/>'
+        '<sheet name="Qualified_Leads" sheetId="2" r:id="rId2" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"/></sheets></workbook>'
+    )
 
-    # Sheet 1: Financials
-    ws1 = workbook.add_worksheet("Q3_Financials")
-    ws1.write_row(0, 0, ["Department", "Budget_USD", "Actual_USD", "Variance"])
-    ws1.write_row(1, 0, ["AI Infrastructure", "150000", "142000", "-8000"])
-    ws1.write_row(2, 0, ["Browser Pools", "80000", "79500", "-500"])
+    def worksheet_xml(rows):
+        row_xml = []
+        for row_number, indexes in enumerate(rows, 1):
+            cells = "".join(
+                f'<c r="{col}{row_number}" t="s"><v>{shared_index}</v></c>'
+                for col, shared_index in zip(("A", "B", "C", "D"), indexes)
+            )
+            row_xml.append(f"<row r=\"{row_number}\">{cells}</row>")
+        return '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>' + "".join(row_xml) + "</sheetData></worksheet>"
 
-    # Sheet 2: Leads
-    ws2 = workbook.add_worksheet("Qualified_Leads")
-    ws2.write_row(0, 0, ["Company", "Contact_Name", "Deal_Size"])
-    ws2.write_row(1, 0, ["Alpha Tech", "Sarah Connor", "Enterprise"])
-    ws2.write_row(2, 0, ["Beta Corp", "John Doe", "Growth"])
-
-    workbook.close()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as workbook:
+        workbook.writestr("xl/workbook.xml", workbook_xml)
+        workbook.writestr("xl/sharedStrings.xml", f'<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">{shared_xml}</sst>')
+        workbook.writestr("xl/worksheets/sheet1.xml", worksheet_xml([[0, 1, 2, 3], [4, 5, 6, 7], [8, 9, 10, 11]]))
+        workbook.writestr("xl/worksheets/sheet2.xml", worksheet_xml([[12, 13, 14], [15, 16, 17], [18, 19, 20]]))
     xlsx_bytes = buf.getvalue()
 
     res = extract_xlsx_from_bytes(xlsx_bytes, file_name="company_q3_report.xlsx")

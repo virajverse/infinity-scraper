@@ -18,7 +18,7 @@ except (ImportError, ModuleNotFoundError):
 
 
 from infinity_scraper.cache import cache
-from infinity_scraper.config import DEFAULT_MAX_CHARS
+from infinity_scraper.config import DEFAULT_MAX_CHARS, DEFAULT_SPECTRA_BASE_URL
 from infinity_scraper.engines.browser import fetch_url_browser
 from infinity_scraper.engines.crawler import crawl_site
 from infinity_scraper.engines.fast import fetch_url_fast
@@ -59,6 +59,8 @@ from infinity_scraper.engines.sitemap import (
 from infinity_scraper.engines.diff import (
     compute_page_diff,
 )
+from infinity_scraper.contracts import EngineName, ExtractionTask
+from infinity_scraper.orchestration import scrape_flexible as run_flexible_scrape
 
 logging.basicConfig(level=logging.INFO, stream=sys.stderr, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
 logger = logging.getLogger("infinity_scraper")
@@ -67,6 +69,47 @@ mcp = FastMCP(
     "InfinityScrape",
     instructions="World-Class Web Scraping, Dynamic SPA Rendering, YouTube Transcripts, and Deep OSINT/GEOINT Public Intelligence MCP Server by VirajVerse",
 )
+
+
+@mcp.tool()
+async def scrape_flexible(
+    url: str,
+    max_chars: int = DEFAULT_MAX_CHARS,
+    timeout_seconds: float = 30,
+    session_id: str = "default",
+    spectra_base_url: str = DEFAULT_SPECTRA_BASE_URL,
+    preferred_engine: Optional[str] = None,
+    include_network: bool = False,
+    use_cache: bool = True,
+    force_refresh: bool = False,
+) -> Dict[str, Any]:
+    """Extract a page through Infinity HTTP/browser, then fall back to attached Spectra Chrome when needed.
+
+    Spectra fallback navigates the connected Chrome tab to the requested URL.
+    """
+    normalized_url = url.strip()
+    if not normalized_url.startswith(("http://", "https://")):
+        normalized_url = "https://" + normalized_url
+    cache_extra = f"flexible:{max_chars}:{preferred_engine or 'auto'}"
+    cacheable = use_cache and not include_network and preferred_engine != EngineName.SPECTRA_CHROME.value
+    if cacheable and not force_refresh:
+        cached = cache.get(normalized_url, cache_extra)
+        if cached and isinstance(cached.get("result"), dict):
+            return cached["result"]
+    task = ExtractionTask(
+        url=normalized_url,
+        max_chars=max_chars,
+        timeout_seconds=timeout_seconds,
+        session_id=session_id,
+        preferred_engine=EngineName(preferred_engine) if preferred_engine else None,
+        include_network=include_network,
+        metadata={"spectra_base_url": spectra_base_url},
+    )
+    result = await run_flexible_scrape(task)
+    result_data = result.model_dump(mode="json")
+    if cacheable and not result.partial and not result.failure and result.content:
+        cache.set(normalized_url, {"result": result_data}, extra=cache_extra, ttl_seconds=1800)
+    return result_data
 
 
 @mcp.tool()
