@@ -40,12 +40,12 @@ Capabilities include HTTP and Playwright extraction, search-provider fallbacks, 
 | Intent / Trigger in User Request | Primary Tool | Parameter Strategy |
 | :--- | :--- | :--- |
 | **Specific Webpage / Clean Markdown** | `scrape_url` | `url`, `engine='auto'`, `strip_ads=True`, `max_chars=50000`. |
-| **Flexible multi-engine extraction** | `scrape_flexible` | `url`, optional `preferred_engine`; may fall back to attached Spectra only when configured and connected. |
+| **Flexible multi-engine extraction** | `scrape_flexible` | `url`, optional `fields={"price": ".price"}` CSS map and `preferred_engine`; connected Spectra uses an isolated background tab and restores the prior tab. |
 | **Live Internet Search / Anti-429** | `search_web` | `query`, `max_results=5`, `search_type='text'` (Auto 3-tier failover). |
 | **Live Autonomous Web Research Report** | `search_and_scrape` | `query`, `max_results=4`, `use_browser=False`. |
 | **Dynamic SPA / React / challenge pages** | `scrape_dynamic` | `url`, `scroll_depth=2`, `wait_seconds=2.0`; browser rendering may help, but challenges can still block extraction. |
 | **Zero-Selector / Semantic Schema** | `extract_schema` | `url`, `schema={"title": "h1", "price": "price"}` (Auto JSON-LD & meta). |
-| **Documentation Tree / Site Crawler** | `deep_crawl` | `start_url`, `path_prefix="/docs/"`, `max_depth=2`, `max_pages=5`. |
+| **Documentation Tree / Site Crawler** | `deep_crawl` | `start_url`, `path_prefix="/docs/"`, `max_depth=2`, `max_pages=5`, bounded `concurrency`, and `request_delay_seconds`. |
 | **Structured Tables & JSON-LD Metadata** | `extract_structured` | `url`, `extract_tables=True`, `extract_metadata=True`. |
 | **Batch Multi-URL Scraping** | `scrape_batch` | `urls=[...]`, `concurrency=4`, `use_browser=False`. |
 | **Online PDF Document Parsing** | `extract_pdf` | `url`, `max_pages=20` (Streams bytes via TLS). |

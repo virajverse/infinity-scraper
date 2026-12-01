@@ -79,18 +79,20 @@ async def scrape_flexible(
     session_id: str = "default",
     spectra_base_url: str = DEFAULT_SPECTRA_BASE_URL,
     preferred_engine: Optional[str] = None,
+    fields: Optional[Dict[str, str]] = None,
     include_network: bool = False,
     use_cache: bool = True,
     force_refresh: bool = False,
 ) -> Dict[str, Any]:
     """Extract a page through Infinity HTTP/browser, then fall back to attached Spectra Chrome when needed.
 
-    Spectra fallback navigates the connected Chrome tab to the requested URL.
+    If Spectra is connected, extraction uses a temporary background tab and restores
+    the previously attached tab. `fields` maps output names to CSS selectors.
     """
     normalized_url = url.strip()
     if not normalized_url.startswith(("http://", "https://")):
         normalized_url = "https://" + normalized_url
-    cache_extra = f"flexible:{max_chars}:{preferred_engine or 'auto'}"
+    cache_extra = f"flexible:{max_chars}:{preferred_engine or 'auto'}:{json.dumps(fields or {}, sort_keys=True)}"
     cacheable = use_cache and not include_network and preferred_engine != EngineName.SPECTRA_CHROME.value
     if cacheable and not force_refresh:
         cached = cache.get(normalized_url, cache_extra)
@@ -103,6 +105,7 @@ async def scrape_flexible(
         session_id=session_id,
         preferred_engine=EngineName(preferred_engine) if preferred_engine else None,
         include_network=include_network,
+        fields=fields or {},
         metadata={"spectra_base_url": spectra_base_url},
     )
     result = await run_flexible_scrape(task)
@@ -354,6 +357,8 @@ async def deep_crawl(
     same_domain_only: bool = True,
     path_prefix: str = "",
     use_browser: bool = False,
+    concurrency: int = 3,
+    request_delay_seconds: float = 0.25,
 ) -> str:
     """
     Recursively crawl a website or documentation tree up to max_depth and aggregate into unified documentation.
@@ -364,11 +369,13 @@ async def deep_crawl(
 
     crawl_res = await crawl_site(
         start_url=start_url,
-        max_pages=min(max_pages, 50),
-        max_depth=min(max_depth, 5),
+        max_pages=max_pages,
+        max_depth=max_depth,
         same_domain_only=same_domain_only,
         path_prefix=path_prefix or None,
         use_browser=use_browser,
+        concurrency=concurrency,
+        request_delay_seconds=request_delay_seconds,
     )
     return crawl_res.get("aggregated_markdown", "Crawl completed with no output.")
 

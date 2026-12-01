@@ -1,10 +1,10 @@
 """Coordinate Infinity engines with an optional local Spectra Chrome bridge."""
 
-import asyncio
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
 
 import httpx
+from bs4 import BeautifulSoup
 
 from infinity_scraper.config import (
     DEFAULT_SPECTRA_BASE_URL,
@@ -48,6 +48,80 @@ def _needs_browser_escalation(result: Any) -> Optional[str]:
     return None
 
 
+def _extract_requested_fields(result: UnifiedExtractionResult, raw_html: str, fields: Dict[str, str]) -> None:
+    """Extract caller-supplied CSS fields and attach explicit coverage to the shared result."""
+    if not fields:
+        return
+    result.requested_fields = list(fields)
+    soup = BeautifulSoup(raw_html or "", "lxml")
+    extracted: Dict[str, Any] = {}
+    missing: List[str] = []
+    for name, selector in fields.items():
+        value = None
+        try:
+            element = soup.select_one(selector)
+            if element is not None:
+                for attribute in ("value", "content", "href", "src"):
+                    candidate = str(element.get(attribute) or "").strip()
+                    if candidate:
+                        value = candidate
+                        break
+                if not value:
+                    value = element.get_text(" ", strip=True)
+        except Exception:
+            value = None
+        if not value:
+            extracted[name] = None
+            missing.append(name)
+        else:
+            extracted[name] = value
+    result.extracted_fields = extracted
+    result.missing_fields = missing
+    if missing:
+        result.partial = True
+        result.failure = ExtractionFailure(
+            category="fields_missing",
+            message=f"Could not extract requested fields: {', '.join(missing)}",
+            retryable=True,
+        )
+
+
+def _merge_extraction_results(
+    first: UnifiedExtractionResult,
+    second: UnifiedExtractionResult,
+    requested_fields: Dict[str, str],
+) -> UnifiedExtractionResult:
+    """Choose the stronger source result and fill any requested fields from either engine."""
+    def rank(result: UnifiedExtractionResult):
+        values = [result.extracted_fields.get(name) for name in requested_fields]
+        matched = sum(value is not None and (not isinstance(value, str) or bool(value.strip())) for value in values)
+        return matched, bool(result.content), len(result.content), bool(result.title), not result.partial
+
+    winner, other = (first, second) if rank(first) >= rank(second) else (second, first)
+    merged = winner.model_copy(deep=True)
+    combined = dict(other.extracted_fields)
+    combined.update({key: value for key, value in winner.extracted_fields.items() if value is not None and (not isinstance(value, str) or value.strip())})
+    if requested_fields:
+        merged.requested_fields = list(requested_fields)
+        merged.extracted_fields = {name: combined.get(name) for name in requested_fields}
+        merged.missing_fields = [name for name, value in merged.extracted_fields.items() if value is None or (isinstance(value, str) and not value.strip())]
+    merged.attempts = first.attempts + [item for item in second.attempts if item not in first.attempts]
+    if len(other.content) > len(merged.content):
+        merged.content = other.content
+        merged.title = merged.title or other.title
+    if merged.missing_fields:
+        merged.partial = True
+        merged.failure = ExtractionFailure(
+            category="fields_missing",
+            message=f"Could not extract requested fields: {', '.join(merged.missing_fields)}",
+            retryable=True,
+        )
+    elif merged.failure and merged.failure.category == "fields_missing":
+        merged.failure = None
+        merged.partial = not bool(merged.content)
+    return merged
+
+
 async def _spectra_is_connected(task: ExtractionTask) -> bool:
     """Check Spectra before any Playwright launch so a live Chrome is reused."""
     base_url = str(task.metadata.get("spectra_base_url", DEFAULT_SPECTRA_BASE_URL)).rstrip("/")
@@ -59,107 +133,31 @@ async def _spectra_is_connected(task: ExtractionTask) -> bool:
 
 
 async def _spectra_extract(task: ExtractionTask, check_connection: bool = True) -> UnifiedExtractionResult:
-    """Use Spectra's existing local OpenAPI bridge and the user's attached tab."""
+    """Use Spectra's existing extension in a temporary background tab."""
     base_url = str(task.metadata.get("spectra_base_url", DEFAULT_SPECTRA_BASE_URL)).rstrip("/")
     timeout = httpx.Timeout(task.timeout_seconds, connect=min(task.timeout_seconds, ORCHESTRATION_CONNECT_TIMEOUT_SECONDS))
     async with httpx.AsyncClient(timeout=timeout) as client:
-        network_baseline = set()
-        network_error = None
         if check_connection:
             status_response = await client.post(f"{base_url}/extension_status", json={})
             status_response.raise_for_status()
             status = status_response.json()
             if not status.get("extension_connected"):
                 raise ConnectionError("Spectra server is running, but its Chrome extension is not connected.")
-
-        if task.include_network:
-            try:
-                baseline_response = await client.post(
-                    f"{base_url}/network_list",
-                    json={"session_id": task.session_id or "default", "limit": 200},
-                )
-                baseline_response.raise_for_status()
-                network_baseline = {
-                    str(item.get("request_id")) for item in baseline_response.json()
-                    if item.get("request_id")
-                }
-            except Exception as exc:
-                network_error = str(exc)
-
-        nav_response = await client.post(
-            f"{base_url}/browser_navigate",
-            json={"url": str(task.url), "session_id": task.session_id or "default"},
-        )
-        nav_response.raise_for_status()
-        nav = nav_response.json()
-        if isinstance(nav, dict) and nav.get("success") is False:
-            raise RuntimeError(nav.get("error") or nav.get("message") or "Spectra navigation failed.")
-
-        await asyncio.sleep(min(1.5, task.timeout_seconds / 4))
-        text_response = await client.post(
-            f"{base_url}/page_text",
+        response = await client.post(
+            f"{base_url}/browser_extract_url",
             json={
+                "url": str(task.url),
+                "fields": task.fields,
                 "session_id": task.session_id or "default",
                 "max_chars": task.max_chars,
+                "include_network": task.include_network,
             },
         )
-        text_response.raise_for_status()
-        page = text_response.json()
-        network_data = []
-        if task.include_network:
-            try:
-                network_response = await client.post(
-                    f"{base_url}/network_list",
-                    json={"session_id": task.session_id or "default", "limit": 200},
-                )
-                network_response.raise_for_status()
-                page_host = (urlparse(str(page.get("url") or task.url)).hostname or "").lower()
-                network_data = [
-                    item for item in network_response.json()
-                    if str(item.get("request_id", "")) not in network_baseline
-                    and (urlparse(str(item.get("url", ""))).hostname or "").lower() == page_host
-                ]
-            except Exception as exc:
-                network_error = network_error or str(exc)
-        normalized_data = page.get("extraction")
-        if normalized_data:
-            normalized = UnifiedExtractionResult.model_validate(normalized_data)
-            normalized.content = normalized.content[: task.max_chars]
-            if len(str(normalized_data.get("content", ""))) > task.max_chars:
-                normalized.partial = True
-            normalized.engine_used = EngineName.SPECTRA_CHROME
-            normalized.network_data = network_data
-            if network_error:
-                normalized.partial = True
-                normalized.failure = ExtractionFailure(
-                    category="network_capture_failed",
-                    message=f"Page text was extracted, but network capture failed: {network_error}",
-                )
-            return normalized
-        content = str(page.get("text", ""))[: task.max_chars]
-        return UnifiedExtractionResult(
-            url=str(page.get("url") or task.url),
-            title=str(page.get("title") or ""),
-            content=content,
-            network_data=network_data,
-            engine_used=EngineName.SPECTRA_CHROME,
-            confidence=0.0,
-            partial=not bool(content) or bool(network_error),
-            failure=(
-                ExtractionFailure(
-                    category="network_capture_failed",
-                    message=f"Page text was extracted, but network capture failed: {network_error}",
-                )
-                if network_error
-                else ExtractionFailure(
-                    category="empty_content",
-                    message="Spectra opened the page but returned no visible text.",
-                    suggested_engine=EngineName.INFINITY_HTTP,
-                )
-                if not content
-                else None
-            ),
-        )
+        response.raise_for_status()
+        normalized = UnifiedExtractionResult.model_validate(response.json())
+        normalized.engine_used = EngineName.SPECTRA_CHROME
+        normalized.content = normalized.content[:task.max_chars]
+        return normalized
 
 
 async def scrape_flexible(task: ExtractionTask) -> UnifiedExtractionResult:
@@ -242,14 +240,15 @@ async def scrape_flexible(task: ExtractionTask) -> UnifiedExtractionResult:
     if task.preferred_engine != EngineName.INFINITY_BROWSER:
         try:
             fast_result = await fetch_url_fast(str(task.url), timeout=task.timeout_seconds)
-            escalation_reason = _needs_browser_escalation(fast_result)
+            normalized = UnifiedExtractionResult.from_infinity_result(fast_result)
+            normalized.engine_used = EngineName.INFINITY_HTTP
+            _extract_requested_fields(normalized, fast_result.raw_html, task.fields)
+            escalation_reason = "requested_fields_missing" if normalized.missing_fields else _needs_browser_escalation(fast_result)
             attempts.append(AttemptRecord(
                 engine=EngineName.INFINITY_HTTP,
                 status="success" if not escalation_reason else ("partial" if fast_result.content_text else "failed"),
                 reason=escalation_reason,
             ))
-            normalized = UnifiedExtractionResult.from_infinity_result(fast_result)
-            normalized.engine_used = EngineName.INFINITY_HTTP
             if normalized.content:
                 best_partial = normalized
             if not escalation_reason:
@@ -284,6 +283,9 @@ async def scrape_flexible(task: ExtractionTask) -> UnifiedExtractionResult:
                 reason=escalation_reason,
             ))
             result.attempts = attempts
+            if best_partial is not None:
+                result = _merge_extraction_results(best_partial, result, task.fields)
+                result.attempts = attempts
             if result.content:
                 return result
             if best_partial is not None:
@@ -314,14 +316,15 @@ async def scrape_flexible(task: ExtractionTask) -> UnifiedExtractionResult:
 
     try:
         browser_result = await fetch_url_browser(str(task.url), wait_seconds=ORCHESTRATION_BROWSER_WAIT_SECONDS, timeout=task.timeout_seconds)
-        browser_reason = _needs_browser_escalation(browser_result)
+        normalized = UnifiedExtractionResult.from_infinity_result(browser_result)
+        normalized.engine_used = EngineName.INFINITY_BROWSER
+        _extract_requested_fields(normalized, browser_result.raw_html, task.fields)
+        browser_reason = "requested_fields_missing" if normalized.missing_fields else _needs_browser_escalation(browser_result)
         attempts.append(AttemptRecord(
             engine=EngineName.INFINITY_BROWSER,
             status="success" if not browser_reason else ("partial" if browser_result.content_text else "failed"),
             reason=browser_reason,
         ))
-        normalized = UnifiedExtractionResult.from_infinity_result(browser_result)
-        normalized.engine_used = EngineName.INFINITY_BROWSER
         if normalized.content and (best_partial is None or len(normalized.content) > len(best_partial.content)):
             best_partial = normalized
         if not browser_reason:

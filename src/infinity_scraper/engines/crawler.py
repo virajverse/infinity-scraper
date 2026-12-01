@@ -50,15 +50,41 @@ async def crawl_site(
     path_prefix: Optional[str] = None,
     use_browser: bool = False,
     concurrency: int = 3,
+    request_delay_seconds: float = 0.25,
 ) -> Dict[str, Any]:
+    if not 1 <= max_pages <= 500:
+        raise ValueError("max_pages must be between 1 and 500.")
+    if not 0 <= max_depth <= 10:
+        raise ValueError("max_depth must be between 0 and 10.")
+    if not 1 <= concurrency <= 20:
+        raise ValueError("concurrency must be between 1 and 20.")
+    if not 0 <= request_delay_seconds <= 10:
+        raise ValueError("request_delay_seconds must be between 0 and 10.")
     start_url_norm = normalize_url(start_url)
-    base_domain = urlparse(start_url_norm).netloc
+    parsed_start = urlparse(start_url_norm)
+    if parsed_start.scheme not in {"http", "https"} or not parsed_start.hostname:
+        raise ValueError("start_url must be a valid HTTP or HTTPS URL.")
+    base_domain = parsed_start.netloc
 
     queue: deque = deque([(start_url_norm, 0)])
     visited: Set[str] = {start_url_norm}
     scraped_pages: List[Dict[str, Any]] = []
+    failed_pages: List[Dict[str, str]] = []
 
     semaphore = asyncio.Semaphore(concurrency)
+    request_clock_lock = asyncio.Lock()
+    next_request_at = 0.0
+
+    async def _wait_for_request_slot():
+        nonlocal next_request_at
+        if request_delay_seconds <= 0:
+            return
+        async with request_clock_lock:
+            loop = asyncio.get_running_loop()
+            now = loop.time()
+            if next_request_at > now:
+                await asyncio.sleep(next_request_at - now)
+            next_request_at = max(next_request_at, loop.time()) + request_delay_seconds
 
     while queue and len(scraped_pages) < max_pages:
         batch = []
@@ -71,6 +97,7 @@ async def crawl_site(
         async def _scrape_crawl_target(target_url: str, current_depth: int):
             async with semaphore:
                 try:
+                    await _wait_for_request_slot()
                     if use_browser:
                         res: ExtractionResult = await fetch_url_browser(target_url)
                     else:
@@ -96,13 +123,15 @@ async def crawl_site(
                     return page_data, discovered
                 except Exception as exc:
                     logger.error(f"Error crawling {target_url}: {exc}")
-                    return None, []
+                    return {"url": target_url, "error": str(exc), "depth": current_depth}, []
 
         tasks = [_scrape_crawl_target(url, depth) for url, depth in batch]
         results = await asyncio.gather(*tasks, return_exceptions=False)
 
         for page_data, discovered in results:
-            if page_data:
+            if page_data and "error" in page_data:
+                failed_pages.append({"url": page_data["url"], "error": page_data["error"]})
+            elif page_data:
                 scraped_pages.append(page_data)
 
             for link_url in discovered:
@@ -115,6 +144,7 @@ async def crawl_site(
         f"# Crawl Summary: {start_url}",
         f"- **Base Domain:** {base_domain}",
         f"- **Pages Crawled:** {len(scraped_pages)} / {max_pages} requested",
+        f"- **Pages Failed:** {len(failed_pages)}",
         f"- **Max Depth Reached:** {max_depth}\n",
         "## Site Hierarchy / Table of Contents\n",
     ]
@@ -137,9 +167,16 @@ async def crawl_site(
             doc_lines.append("*No text content found on this page.*")
         doc_lines.append("\n---\n")
 
+    if failed_pages:
+        doc_lines.append("## Pages that failed\n")
+        for failed in failed_pages:
+            doc_lines.append(f"- {failed['url']}: {failed['error']}")
+
     return {
         "start_url": start_url,
         "total_crawled": len(scraped_pages),
+        "total_failed": len(failed_pages),
         "pages": scraped_pages,
+        "failed_pages": failed_pages,
         "aggregated_markdown": "\n".join(doc_lines),
     }

@@ -140,9 +140,9 @@ python openapi_bridge.py
 ```
 
 ### Shared extraction contract
-`infinity_scraper.contracts` defines the task, attempt, failure, and normalized result models used to coordinate Infinity with browser-based extractors. Normalize a legacy scraper result with `UnifiedExtractionResult.from_infinity_result(result)`. Legacy results do not identify which internal engine performed the scrape, so `engine_used` remains unset rather than being inferred.
+`infinity_scraper.contracts` defines matching task, attempt, failure, and result fields for Infinity and Spectra. Supply optional `fields` as `{output_name: CSS_selector}`. Results include extracted/missing fields, retrieval time, engine attempts, and a deterministic quality summary; field coverage is a count ratio, not a confidence claim.
 
-For one-call engine fallback, use the `scrape_flexible` MCP tool. HTML pages try Infinity HTTP first; if its result is incomplete, an already connected Spectra Chrome session is tried before Playwright. Playwright starts only when Spectra is disconnected, and an incomplete Playwright result can fall back to Spectra. A login wall or access/challenge response also triggers fallback. PDF, DOCX, and XLSX URLs route directly to Infinity's matching document extractor. Optional `preferred_engine` values are `infinity_http`, `infinity_browser`, `infinity_document`, and `spectra_chrome`; set `include_network=true` to attach same-origin requests captured during the Spectra navigation. Complete non-Spectra text results cache for 30 minutes by default; Spectra and network-capture results are not cached. A connected Spectra session takes precedence over launching Playwright. Spectra uses `http://127.0.0.1:8002` by default and navigates its connected tab to the requested URL; set `spectra_base_url` when the local bridge uses a different address.
+For one-call engine fallback, use `scrape_flexible`. HTML pages try Infinity HTTP first; missing requested CSS fields, thin content, or challenge/login responses can trigger another engine. If Spectra is connected, Infinity asks `browser_extract_url` to use a temporary background tab and restore the previous attached tab; it does not navigate that page. Playwright starts only when Spectra is disconnected. PDF, DOCX, and XLSX URLs route to matching document extractors. Optional `preferred_engine` values are `infinity_http`, `infinity_browser`, `infinity_document`, and `spectra_chrome`; `include_network=true` requests same-origin browser telemetry. Complete non-Spectra results cache for 30 minutes by default; Spectra and network-capture results are not cached. The default Spectra bridge is `http://127.0.0.1:8002`; override it with `spectra_base_url`.
 
 Routing defaults can be overridden with `SPECTRA_BASE_URL`, `ORCHESTRATION_MIN_CONTENT_CHARS`, `ORCHESTRATION_BROWSER_WAIT_SECONDS`, `ORCHESTRATION_MAX_DOCUMENT_ROWS`, and `ORCHESTRATION_CONNECT_TIMEOUT_SECONDS`.
 * Interactive Swagger Docs: **`http://127.0.0.1:8000/docs`**
@@ -178,13 +178,14 @@ Add to your `mcp_config.json`:
 
 ## 🛠️ Complete 34-Tool Reference Catalog
 
-### 1. Anti-Bot Web Scraping, Dynamic SPAs & Crawlers (6 Tools)
+### 1. Web Extraction, Dynamic Pages & Crawlers (7 Tools)
 | Tool | Description |
 | :--- | :--- |
+| **`scrape_flexible`** | Rule-based HTTP/browser/connected-Spectra fallback with optional agent-supplied CSS fields and normalized attempt reporting. |
 | **`scrape_url`** | Production-grade scraping into clean, ad-free Markdown with auto-engine switching (Fast TLS -> Playwright Chromium fallback). Automatically surfaces anti-bot challenge advisories for agent escalation. |
 | **`scrape_dynamic`** | Dynamic SPA rendering via the shared Playwright browser pool, optional scrolling and selectors, and best-effort challenge detection. |
 | **`extract_schema`** | Zero-selector semantic extraction mapping custom JSON schemas with auto JSON-LD & OpenGraph meta fallback. |
-| **`deep_crawl`** | Asynchronous recursive BFS documentation crawler with depth limits, domain locking, and path prefix filters. |
+| **`deep_crawl`** | Bounded recursive crawler with page/depth/concurrency limits, same-domain filtering, and request pacing. |
 | **`extract_structured`** | Extracts HTML tables into structured Markdown/JSON datasets and aggregates rich page metadata. |
 | **`scrape_batch`** | High-throughput concurrent scraping of multiple URLs with configurable concurrency limits. |
 

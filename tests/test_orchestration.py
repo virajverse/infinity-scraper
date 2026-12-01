@@ -30,6 +30,25 @@ def test_escalation_classifies_http_and_thin_content():
     assert orchestration._needs_browser_escalation(_result("useful " * 80)) is None
 
 
+def test_agent_supplied_css_fields_report_coverage():
+    result = UnifiedExtractionResult(url="https://target.test/")
+    html = "<html><h1>Report</h1><span class='cost'>$18</span></html>"
+
+    orchestration._extract_requested_fields(result, html, {"title": "h1", "price": ".price"})
+
+    assert result.extracted_fields == {"title": "Report", "price": None}
+    assert result.missing_fields == ["price"]
+    assert result.partial is True
+    assert result.quality_summary["field_coverage"] == 0.5
+
+
+def test_extraction_task_bounds_css_field_selectors():
+    with pytest.raises(ValueError, match="non-empty"):
+        ExtractionTask(url="https://target.test/", fields={"price": " "})
+    with pytest.raises(ValueError, match="2000 characters"):
+        ExtractionTask(url="https://target.test/", fields={"price": "x" * 2001})
+
+
 @pytest.mark.asyncio
 async def test_mcp_tool_registry_has_all_34_tools():
     from infinity_scraper.server import mcp
@@ -46,6 +65,7 @@ async def test_flexible_mcp_wrapper_normalizes_url_and_returns_contract(monkeypa
 
     async def fake_orchestrator(task):
         assert str(task.url) == "https://example.test/"
+        assert task.fields == {"title": "h1"}
         return UnifiedExtractionResult(
             url=str(task.url),
             content="fetched by fake engine",
@@ -54,7 +74,7 @@ async def test_flexible_mcp_wrapper_normalizes_url_and_returns_contract(monkeypa
 
     monkeypatch.setattr(server, "run_flexible_scrape", fake_orchestrator)
 
-    result = await server.scrape_flexible(url="example.test", use_cache=False)
+    result = await server.scrape_flexible(url="example.test", fields={"title": "h1"}, use_cache=False)
 
     assert result["content"] == "fetched by fake engine"
     assert result["engine_used"] == EngineName.INFINITY_HTTP.value
@@ -156,6 +176,48 @@ async def test_connected_spectra_is_used_without_playwright(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_missing_css_fields_fall_through_and_merge_results(monkeypatch):
+    async def fake_fast(*args, **kwargs):
+        return ExtractionResult(
+            url="https://example.test/product",
+            title="Product",
+            content_markdown="Product page",
+            content_text="Product page",
+            raw_html="<h1>Product</h1>",
+            status_code=200,
+        )
+
+    async def connected(task):
+        return True
+
+    async def fake_spectra(task, check_connection=True):
+        assert task.fields == {"title": "h1", "price": ".price"}
+        return UnifiedExtractionResult(
+            url=str(task.url),
+            content="Product page with dynamic price",
+            engine_used=EngineName.SPECTRA_CHROME,
+            requested_fields=["title", "price"],
+            extracted_fields={"title": "Product", "price": "$24"},
+        )
+
+    async def should_not_launch_playwright(*args, **kwargs):
+        raise AssertionError("connected Spectra should handle the missing field")
+
+    monkeypatch.setattr(orchestration, "fetch_url_fast", fake_fast)
+    monkeypatch.setattr(orchestration, "_spectra_is_connected", connected)
+    monkeypatch.setattr(orchestration, "_spectra_extract", fake_spectra)
+    monkeypatch.setattr(orchestration, "fetch_url_browser", should_not_launch_playwright)
+
+    task = ExtractionTask(url="https://example.test/product", fields={"title": "h1", "price": ".price"})
+    result = await orchestration.scrape_flexible(task)
+
+    assert result.extracted_fields == {"title": "Product", "price": "$24"}
+    assert result.missing_fields == []
+    assert result.quality_summary["field_coverage"] == 1.0
+    assert result.engine_used == EngineName.SPECTRA_CHROME
+
+
+@pytest.mark.asyncio
 async def test_spectra_network_capture_returns_only_new_same_origin_requests(monkeypatch):
     calls = []
 
@@ -183,29 +245,22 @@ async def test_spectra_network_capture_returns_only_new_same_origin_requests(mon
             calls.append(url.rsplit("/", 1)[-1])
             if url.endswith("/extension_status"):
                 return FakeResponse({"extension_connected": True})
-            if url.endswith("/network_list"):
-                self.network_calls += 1
-                if self.network_calls == 1:
-                    return FakeResponse([{"request_id": "old"}])
-                return FakeResponse([
-                    {"request_id": "old", "url": "https://example.test/old"},
-                    {"request_id": "new", "url": "https://example.test/api"},
-                    {"request_id": "other", "url": "https://cdn.test/file.js"},
-                ])
-            if url.endswith("/browser_navigate"):
-                return FakeResponse({"success": True})
-            if url.endswith("/page_text"):
-                return FakeResponse({"url": "https://example.test/", "title": "Example", "text": "Readable text"})
+            if url.endswith("/browser_extract_url"):
+                assert json["url"] == "https://example.test/"
+                assert json["include_network"] is True
+                return FakeResponse({
+                    "url": json["url"],
+                    "title": "Example",
+                    "content": "Readable text",
+                    "engine_used": "spectra_chrome",
+                    "network_data": [{"request_id": "new", "url": "https://example.test/api"}],
+                })
             raise AssertionError(url)
 
-    async def no_wait(_):
-        return None
-
     monkeypatch.setattr(orchestration.httpx, "AsyncClient", FakeClient)
-    monkeypatch.setattr(orchestration.asyncio, "sleep", no_wait)
     task = ExtractionTask(url="https://example.test/", include_network=True)
 
     result = await orchestration._spectra_extract(task)
 
-    assert calls == ["extension_status", "network_list", "browser_navigate", "page_text", "network_list"]
+    assert calls == ["extension_status", "browser_extract_url"]
     assert [item["request_id"] for item in result.network_data] == ["new"]
